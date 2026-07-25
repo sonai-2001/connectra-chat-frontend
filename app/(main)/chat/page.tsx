@@ -1,3 +1,5 @@
-export default function ChatInboxPage() {
-  return <div>ChatInbox (Not implemented)</div>;
+import ChatPage from "@/module/chat/page/ChatPage";
+
+export default function Page() {
+  return <ChatPage />;
 }

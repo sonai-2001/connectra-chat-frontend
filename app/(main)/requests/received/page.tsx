@@ -1,3 +1,5 @@
-export default function ReceivedRequestsPage() {
-  return <div>ReceivedRequests (Not implemented)</div>;
+import ReceivedRequestsPage from "@/module/requests/page/ReceivedRequestsPage";
+
+export default function Page() {
+  return <ReceivedRequestsPage />;
 }

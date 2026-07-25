@@ -1,3 +1,5 @@
-export default function SentRequestsPage() {
-  return <div>SentRequests (Not implemented)</div>;
+import SentRequestsPage from "@/module/requests/page/SentRequestsPage";
+
+export default function Page() {
+  return <SentRequestsPage />;
 }

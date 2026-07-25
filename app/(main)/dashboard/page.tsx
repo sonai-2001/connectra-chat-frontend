@@ -1,3 +1,5 @@
-export default function DashboardPage() {
-  return <div>Dashboard (Not implemented)</div>;
+import HomePage from "@/module/home/page/HomePage";
+
+export default function Page() {
+  return <HomePage />;
 }

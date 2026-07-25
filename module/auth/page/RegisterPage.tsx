@@ -1,43 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { registerSchema, type RegisterFormData } from "../schemas/authSchemas";
 import AuthCard from "../components/AuthCard";
 import InputField from "../components/InputField";
 import SubmitButton from "../components/SubmitButton";
+import { useRegister } from "@/api/auth/hooks";
 
-/**
- * RegisterPage: assembles the register form using
- * React Hook Form + Zod (with password confirmation check),
- * inside the shared AuthCard layout.
- *
- * TODO (Auth Module): Replace the console.log with a real API call
- * to POST /api/auth/register once the backend auth module is ready.
- */
 export default function RegisterPage() {
-  const [serverError, setServerError] = useState<string | null>(null);
+  const router = useRouter();
+  
+  const { mutate: registerUser, isPending, error, isError } = useRegister();
 
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
   });
 
-  const onSubmit = async (data: RegisterFormData) => {
-    setServerError(null);
-    try {
-      // ── Placeholder — wire up real API call here ──
-      const { confirmPassword, ...payload } = data;
-      console.log("Register payload:", payload);
-      await new Promise((r) => setTimeout(r, 1000)); // simulate network
-    } catch {
-      setServerError("Something went wrong. Please try again.");
-    }
+  const onSubmit = (data: RegisterFormData) => {
+    const { confirmPassword, ...payload } = data;
+    
+    registerUser(payload, {
+      onSuccess: (user) => {
+        if (typeof user?.friendsCount === "number" && user.friendsCount < 1) {
+          router.push("/suggestions");
+        } else {
+          router.push("/dashboard");
+        }
+      },
+    });
   };
+
+  // Safely extract error message if Axios request fails
+  const serverErrorMessage = (error as any)?.response?.data?.message || "Something went wrong. Please try again.";
 
   return (
     <AuthCard
@@ -48,10 +48,10 @@ export default function RegisterPage() {
       footerLinkHref="/login"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-        {/* Server-side error banner */}
-        {serverError && (
+        {/* Server-side error banner handled entirely by TanStack Query */}
+        {isError && (
           <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-sm px-4 py-3 rounded-xl text-center">
-            {serverError}
+            {serverErrorMessage}
           </div>
         )}
 
@@ -105,7 +105,7 @@ export default function RegisterPage() {
           <SubmitButton
             label="Create Account"
             loadingLabel="Creating account..."
-            isLoading={isSubmitting}
+            isLoading={isPending}
           />
         </div>
       </form>

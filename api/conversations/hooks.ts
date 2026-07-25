@@ -1,0 +1,51 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import axiosInstance from "../axiosinstance";
+import { ENDPOINTS } from "../endpoints";
+import type { ApiResponse } from "../auth/schema";
+import type { Conversation, Message } from "@/store/chatStore";
+
+// ─── 1. Fetch all conversations ───────────────────────────────────────────────
+export const useGetConversations = () => {
+  return useQuery<Conversation[]>({
+    queryKey: ["conversations"],
+    queryFn: async () => {
+      const res = await axiosInstance.get<ApiResponse<Conversation[]>>(
+        ENDPOINTS.CONVERSATIONS.LIST
+      );
+      return res.data.data;
+    },
+  });
+};
+
+// ─── 2. Get or create a direct conversation with a friend ────────────────────
+export const useGetOrCreateConversation = () => {
+  const queryClient = useQueryClient();
+  return useMutation<Conversation, Error, string>({
+    mutationFn: async (friendId: string) => {
+      const res = await axiosInstance.post<ApiResponse<Conversation>>(
+        ENDPOINTS.CONVERSATIONS.DIRECT(friendId)
+      );
+      return res.data.data;
+    },
+    onSuccess: () => {
+      // Invalidate conversations list so sidebar refreshes automatically
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+  });
+};
+
+// ─── 3. Fetch message history for a specific conversation ─────────────────────
+export const useGetMessages = (conversationId: string | null) => {
+  return useQuery<Message[]>({
+    queryKey: ["messages", conversationId],
+    queryFn: async () => {
+      const res = await axiosInstance.get<ApiResponse<Message[]>>(
+        ENDPOINTS.CONVERSATIONS.MESSAGES(conversationId!)
+      );
+      return res.data.data;
+    },
+    // Only execute query if a conversation is selected (not null)
+    enabled: !!conversationId,
+    staleTime: 0, // Always get fresh messages when switching rooms
+  });
+};

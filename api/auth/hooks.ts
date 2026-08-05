@@ -3,6 +3,7 @@ import axiosInstance from "../axiosinstance";
 import { ENDPOINTS } from "../endpoints";
 import { AUTH_KEYS } from "./key";
 import type { RegisterPayload, LoginPayload, AuthResponse, AuthUser } from "./schema";
+import { disconnectSocket } from "@/lib/socket";
 
 // ─── useGetMe ─────────────────────────────────────────────────────────────────
 /**
@@ -103,6 +104,10 @@ export const useLogout = () => {
       await axiosInstance.post(ENDPOINTS.AUTH.LOGOUT);
     },
     onSuccess: () => {
+      // Close the WebSocket — server removes user from onlineUsers Map
+      // and broadcasts updated online list to all connected clients
+      disconnectSocket();
+
       // Wipe all cached query data — user is fully signed out
       queryClient.clear();
     },

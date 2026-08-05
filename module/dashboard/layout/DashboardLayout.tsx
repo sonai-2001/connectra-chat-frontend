@@ -15,7 +15,7 @@ interface DashboardLayoutProps {
  */
 export default function DashboardLayout({ children }: DashboardLayoutProps) {
   useSocket(); // Maintains live WebSockets throughout the logged-in session
-
+ 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
       <Sidebar />

@@ -33,5 +33,6 @@ export const ENDPOINTS = {
     LIST: "/conversations",
     DIRECT: (friendId: string) => `/conversations/direct/${friendId}`,
     MESSAGES: (conversationId: string) => `/conversations/${conversationId}/messages`,
+    READ: (conversationId: string) => `/conversations/${conversationId}/read`,
   },
 } as const;

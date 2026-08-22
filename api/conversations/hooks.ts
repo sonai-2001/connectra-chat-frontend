@@ -49,3 +49,22 @@ export const useGetMessages = (conversationId: string | null) => {
     staleTime: 0, // Always get fresh messages when switching rooms
   });
 };
+
+// ─── 4. Mark all messages in a conversation as read ──────────────────────────
+export const useMarkAsRead = () => {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, string>({
+    mutationFn: async (conversationId: string) => {
+      await axiosInstance.put(ENDPOINTS.CONVERSATIONS.READ(conversationId));
+    },
+    onSuccess: (_, conversationId) => {
+      // Instantly clear the unreadCount in the local cache
+      queryClient.setQueryData<Conversation[]>(["conversations"], (old) => {
+        if (!old) return old;
+        return old.map((conv) =>
+          conv._id === conversationId ? { ...conv, unreadCount: 0 } : conv
+        );
+      });
+    },
+  });
+};

@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { MessageSquare } from "lucide-react";
 import { useGetMe } from "@/api/auth/hooks";
 import { useGetFriends } from "@/api/friend-requests/hooks";
-import { useGetConversations, useGetOrCreateConversation, useGetMessages } from "@/api/conversations/hooks";
+import { useGetConversations, useGetOrCreateConversation, useGetMessages, useMarkAsRead } from "@/api/conversations/hooks";
 import { useChatStore } from "@/store/chatStore";
 import { getSocket } from "@/lib/socket";
 
@@ -12,12 +12,14 @@ import ChatSidebar from "../components/ChatSidebar";
 import ChatHeader from "../components/ChatHeader";
 import MessageThread from "../components/MessageThread";
 import ChatInputBar from "../components/ChatInputBar";
+import type { Conversation } from "@/store/chatStore";
 
 export default function ChatPage() {
   const { data: user } = useGetMe();
   const { data: friends = [] } = useGetFriends();
   const { data: conversations = [], isLoading: loadingConvs } = useGetConversations();
   const { mutate: openConversation } = useGetOrCreateConversation();
+  const { mutate: markConversationAsRead } = useMarkAsRead();
 
   const {
     selectedConversation,
@@ -29,6 +31,11 @@ export default function ChatPage() {
   } = useChatStore();
 
   const { data: fetchedMessages } = useGetMessages(selectedConversation?._id ?? null);
+
+  // Derive the other participant upfront so it's available in all effects below
+  const otherParticipant = selectedConversation
+    ? selectedConversation.participants.find((p) => p._id !== user?._id)
+    : null;
 
   const [search, setSearch] = useState("");
   const [text, setText] = useState("");
@@ -42,15 +49,37 @@ export default function ChatPage() {
     if (fetchedMessages) setMessages(fetchedMessages);
   }, [fetchedMessages, setMessages]);
 
+  // Automatically mark incoming messages as read if the chat is currently open
+  useEffect(() => {
+    if (selectedConversation && messages.length > 0 && user?._id) {
+      const lastMsg = messages[messages.length - 1];
+      const isIncoming = lastMsg && lastMsg.sender._id !== user._id;
+      const isUnread = lastMsg && !lastMsg.readBy.includes(user._id);
+
+      if (isIncoming && isUnread) {
+        markConversationAsRead(selectedConversation._id);
+      }
+    }
+  }, [messages, selectedConversation, user?._id, markConversationAsRead]);
+
+  // Notify the sender in real time that we have read their messages.
+  // This fires a socket event to the server which then emits message:read_ack
+  // to the original sender so their "Seen" indicator updates instantly.
+  useEffect(() => {
+    if (!selectedConversation || !otherParticipant || !user?._id) return;
+
+    const socket = getSocket();
+    socket.emit("message:read", {
+      conversationId: selectedConversation._id,
+      // senderId = the other person (we are notifying them that WE read their msgs)
+      senderId: otherParticipant._id,
+    });
+  }, [selectedConversation?._id, otherParticipant?._id, user?._id]);
+
   // Scroll to bottom whenever a new message arrives
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
-
-  // Get the other person in a 1-on-1 chat
-  const otherParticipant = selectedConversation
-    ? selectedConversation.participants.find((p) => p._id !== user?._id)
-    : null;
 
   // Is the other person typing right now?
   const isTyping = selectedConversation
@@ -62,10 +91,19 @@ export default function ChatPage() {
     ? onlineUserIds.includes(otherParticipant._id)
     : false;
 
+  // Select a conversation and mark it as read in the DB
+  const handleSelectConversation = (conv: Conversation) => {
+    setSelectedConversation(conv);
+    markConversationAsRead(conv._id);
+  };
+
   // Open a conversation when user clicks on a friend without existing chat
   const handleOpenFriendChat = (friendId: string) => {
     openConversation(friendId, {
-      onSuccess: (conv) => setSelectedConversation(conv),
+      onSuccess: (conv) => {
+        setSelectedConversation(conv);
+        markConversationAsRead(conv._id);
+      },
     });
   };
 
@@ -132,7 +170,7 @@ export default function ChatPage() {
         loadingConvs={loadingConvs}
         search={search}
         onSearchChange={setSearch}
-        onSelectConversation={setSelectedConversation}
+        onSelectConversation={handleSelectConversation}
         onOpenFriendChat={handleOpenFriendChat}
       />
 

@@ -86,6 +86,7 @@ export default function ChatSidebar({
               if (!other) return null;
               const isActive = selectedConversationId === conv._id;
               const online = onlineUserIds.includes(other._id);
+              const unreadCount = conv.unreadCount ?? 0;
 
               return (
                 <button
@@ -108,6 +109,12 @@ export default function ChatSidebar({
                         : "Start a conversation"}
                     </p>
                   </div>
+                  {/* Unread badge */}
+                  {unreadCount > 0 && (
+                    <span className="ml-auto flex-shrink-0 w-5 h-5 rounded-full bg-blue-500 text-white text-[10px] font-bold flex items-center justify-center">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
                 </button>
               );
             })}

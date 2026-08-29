@@ -1,31 +1,82 @@
 "use client";
 
-import { Circle } from "lucide-react";
+import { Circle, Users } from "lucide-react";
 import type { AuthUser } from "@/api/auth/schema";
+import type { Conversation } from "@/store/chatStore";
 
 interface Props {
-  participant: AuthUser;
+  conversation: Conversation;
+  currentUserId: string;
   isOnline: boolean;
   isTyping: boolean;
 }
 
-export default function ChatHeader({ participant, isOnline, isTyping }: Props) {
-  const initials = participant.name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+function getInitials(name: string) {
+  return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
+}
+
+export default function ChatHeader({
+  conversation,
+  currentUserId,
+  isOnline,
+  isTyping,
+}: Props) {
+  // ── Group Mode ──────────────────────────────────────────────────────────────
+  if (conversation.isGroup) {
+    const memberCount = conversation.participants.length;
+    const groupName = conversation.name ?? "Group";
+
+    return (
+      <div className="h-16 flex items-center gap-3 px-6 border-b border-white/5 flex-shrink-0 bg-zinc-950/40">
+        {/* Group Avatar */}
+        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-white flex-shrink-0 overflow-hidden">
+          {conversation.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={conversation.avatar}
+              alt={groupName}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <Users className="w-4 h-4" />
+          )}
+        </div>
+
+        {/* Group Name + Member Count */}
+        <div>
+          <p className="text-sm font-semibold text-white">{groupName}</p>
+          <p className="text-xs text-muted-foreground">
+            {memberCount} member{memberCount !== 1 ? "s" : ""}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Direct Mode ─────────────────────────────────────────────────────────────
+  const participant = conversation.participants.find(
+    (p) => p._id !== currentUserId
+  );
+
+  if (!participant) return null;
+
+  const initials = getInitials(participant.name);
 
   return (
     <div className="h-16 flex items-center gap-3 px-6 border-b border-white/5 flex-shrink-0 bg-zinc-950/40">
       {/* Avatar with Online Dot */}
       <div className="relative">
         <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold">
-          {participant.avatar
+          {participant.avatar ? (
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={participant.avatar} alt={participant.name} className="w-full h-full rounded-full object-cover" />
-            : initials}
+            <img
+              src={participant.avatar}
+              alt={participant.name}
+              className="w-full h-full rounded-full object-cover"
+            />
+          ) : (
+            initials
+          )}
         </div>
         {isOnline && (
           <Circle className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 fill-green-500 text-green-500 bg-zinc-950 rounded-full" />
@@ -36,9 +87,13 @@ export default function ChatHeader({ participant, isOnline, isTyping }: Props) {
       <div>
         <p className="text-sm font-semibold text-white">{participant.name}</p>
         <p className="text-xs text-muted-foreground">
-          {isTyping
-            ? <span className="text-blue-400 font-medium">typing...</span>
-            : isOnline ? "Online" : "Offline"}
+          {isTyping ? (
+            <span className="text-blue-400 font-medium">typing...</span>
+          ) : isOnline ? (
+            "Online"
+          ) : (
+            "Offline"
+          )}
         </p>
       </div>
     </div>

@@ -4,7 +4,13 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { MessageSquare } from "lucide-react";
 import { useGetMe } from "@/api/auth/hooks";
 import { useGetFriends } from "@/api/friend-requests/hooks";
-import { useGetConversations, useGetOrCreateConversation, useGetMessages, useMarkAsRead } from "@/api/conversations/hooks";
+import {
+  useGetConversations,
+  useGetOrCreateConversation,
+  useGetMessages,
+  useMarkAsRead,
+} from "@/api/conversations/hooks";
+import { useGetGroups } from "@/api/groups/hooks";
 import { useChatStore } from "@/store/chatStore";
 import { getSocket } from "@/lib/socket";
 
@@ -18,6 +24,7 @@ export default function ChatPage() {
   const { data: user } = useGetMe();
   const { data: friends = [] } = useGetFriends();
   const { data: conversations = [], isLoading: loadingConvs } = useGetConversations();
+  const { data: groups = [], isLoading: loadingGroups } = useGetGroups();
   const { mutate: openConversation } = useGetOrCreateConversation();
   const { mutate: markConversationAsRead } = useMarkAsRead();
 
@@ -28,21 +35,26 @@ export default function ChatPage() {
     setMessages,
     onlineUserIds,
     typingUsers,
+    activeTab,
+    setActiveTab,
   } = useChatStore();
 
   const { data: fetchedMessages } = useGetMessages(selectedConversation?._id ?? null);
 
-  // Derive the other participant upfront so it's available in all effects below
-  const otherParticipant = selectedConversation
-    ? selectedConversation.participants.find((p) => p._id !== user?._id)
-    : null;
-
-  const [search, setSearch] = useState("");
   const [text, setText] = useState("");
+  const [search, setSearch] = useState("");
   const [isSending, setIsSending] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Is the current conversation a group?
+  const isGroup = selectedConversation?.isGroup ?? false;
+
+  // The other participant (only relevant for direct chats)
+  const otherParticipant = !isGroup && selectedConversation
+    ? selectedConversation.participants.find((p) => p._id !== user?._id) ?? null
+    : null;
 
   // Load REST message history into Zustand when conversation is selected
   useEffect(() => {
@@ -62,42 +74,38 @@ export default function ChatPage() {
     }
   }, [messages, selectedConversation, user?._id, markConversationAsRead]);
 
-  // Notify the sender in real time that we have read their messages.
-  // This fires a socket event to the server which then emits message:read_ack
-  // to the original sender so their "Seen" indicator updates instantly.
+  // For direct chats: notify sender that we've read via socket (real-time Seen indicator)
   useEffect(() => {
-    if (!selectedConversation || !otherParticipant || !user?._id) return;
-
+    if (!selectedConversation || isGroup || !otherParticipant || !user?._id) return;
     const socket = getSocket();
     socket.emit("message:read", {
       conversationId: selectedConversation._id,
-      // senderId = the other person (we are notifying them that WE read their msgs)
       senderId: otherParticipant._id,
     });
-  }, [selectedConversation?._id, otherParticipant?._id, user?._id]);
+  }, [selectedConversation?._id, isGroup, otherParticipant?._id, user?._id]);
 
-  // Scroll to bottom whenever a new message arrives
+  // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Is the other person typing right now?
-  const isTyping = selectedConversation
+  // Typing & online status (direct only)
+  const isTyping = !isGroup && selectedConversation
     ? !!typingUsers[selectedConversation._id]
     : false;
 
-  // Is the other person currently online?
-  const isOnline = otherParticipant
+  const isOnline = !isGroup && otherParticipant
     ? onlineUserIds.includes(otherParticipant._id)
     : false;
 
-  // Select a conversation and mark it as read in the DB
+  // Select conversation and mark as read
   const handleSelectConversation = (conv: Conversation) => {
     setSelectedConversation(conv);
     markConversationAsRead(conv._id);
+    setText("");
   };
 
-  // Open a conversation when user clicks on a friend without existing chat
+  // Open a new direct conversation with a friend
   const handleOpenFriendChat = (friendId: string) => {
     openConversation(friendId, {
       onSuccess: (conv) => {
@@ -107,29 +115,39 @@ export default function ChatPage() {
     });
   };
 
-  // Send message over WebSocket
+  // Send a message via the correct socket event
   const handleSend = useCallback(() => {
-    if (!text.trim() || !selectedConversation || !otherParticipant) return;
+    if (!text.trim() || !selectedConversation) return;
 
     const socket = getSocket();
-    socket.emit("message:send", {
-      conversationId: selectedConversation._id,
-      text: text.trim(),
-      receiverId: otherParticipant._id,
-    });
+
+    if (isGroup) {
+      // Group message: server broadcasts to all participants
+      socket.emit("group:message:send", {
+        conversationId: selectedConversation._id,
+        text: text.trim(),
+      });
+    } else {
+      // Direct message: send to one receiver
+      if (!otherParticipant) return;
+      socket.emit("message:send", {
+        conversationId: selectedConversation._id,
+        text: text.trim(),
+        receiverId: otherParticipant._id,
+      });
+
+      // Clear typing indicator
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      socket.emit("typing:stop", {
+        conversationId: selectedConversation._id,
+        receiverId: otherParticipant._id,
+      });
+    }
 
     setText("");
     setIsSending(false);
+  }, [text, selectedConversation, isGroup, otherParticipant]);
 
-    // Clear typing indicator on send
-    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
-    socket.emit("typing:stop", {
-      conversationId: selectedConversation._id,
-      receiverId: otherParticipant._id,
-    });
-  }, [text, selectedConversation, otherParticipant]);
-
-  // Handle Enter key press to send
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -137,10 +155,10 @@ export default function ChatPage() {
     }
   };
 
-  // Emit typing events while user is typing
+  // Typing events (direct only)
   const handleTyping = (e: React.ChangeEvent<HTMLInputElement>) => {
     setText(e.target.value);
-    if (!selectedConversation || !otherParticipant) return;
+    if (isGroup || !selectedConversation || !otherParticipant) return;
 
     const socket = getSocket();
     socket.emit("typing:start", {
@@ -148,7 +166,6 @@ export default function ChatPage() {
       receiverId: otherParticipant._id,
     });
 
-    // Stop typing indicator after 1.5s of inactivity
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     typingTimerRef.current = setTimeout(() => {
       socket.emit("typing:stop", {
@@ -158,26 +175,38 @@ export default function ChatPage() {
     }, 1500);
   };
 
+  // Show the chat area only when a conversation is selected and valid
+  const showChat =
+    selectedConversation &&
+    (isGroup || otherParticipant);
+
+  const chatPlaceholder = isGroup
+    ? `Message ${selectedConversation?.name ?? "the group"}...`
+    : `Message ${otherParticipant?.name ?? ""}...`;
+
   return (
     <div className="flex h-full overflow-hidden">
-      {/* ── Left Panel ─────────────────────────────────────────────────────── */}
+      {/* ── Left Panel ──────────────────────────────────────────────────────── */}
       <ChatSidebar
         conversations={conversations}
+        groups={groups}
         friends={friends}
         selectedConversationId={selectedConversation?._id ?? null}
         currentUserId={user?._id ?? ""}
         onlineUserIds={onlineUserIds}
         loadingConvs={loadingConvs}
+        loadingGroups={loadingGroups}
         search={search}
+        activeTab={activeTab}
         onSearchChange={setSearch}
         onSelectConversation={handleSelectConversation}
         onOpenFriendChat={handleOpenFriendChat}
+        onTabChange={setActiveTab}
       />
 
-      {/* ── Right Panel ────────────────────────────────────────────────────── */}
+      {/* ── Right Panel ─────────────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Empty State: No conversation selected */}
-        {!selectedConversation || !otherParticipant ? (
+        {!showChat ? (
           <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-8">
             <div className="w-16 h-16 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
               <MessageSquare className="w-7 h-7" />
@@ -185,28 +214,29 @@ export default function ChatPage() {
             <div>
               <p className="font-semibold text-white text-lg">Your messages</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Select a conversation or start a new one with a friend.
+                Select a conversation or start a new one.
               </p>
             </div>
           </div>
         ) : (
           <>
             <ChatHeader
-              participant={otherParticipant}
+              conversation={selectedConversation}
+              currentUserId={user?._id ?? ""}
               isOnline={isOnline}
               isTyping={isTyping}
             />
             <MessageThread
               messages={messages}
               currentUserId={user?._id ?? ""}
-              otherParticipant={otherParticipant}
+              conversation={selectedConversation}
               isTyping={isTyping}
               messagesEndRef={messagesEndRef}
             />
             <ChatInputBar
               text={text}
               isSending={isSending}
-              placeholder={`Message ${otherParticipant.name}...`}
+              placeholder={chatPlaceholder}
               onChange={handleTyping}
               onSend={handleSend}
               onKeyDown={handleKeyDown}

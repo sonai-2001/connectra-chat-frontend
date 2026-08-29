@@ -59,12 +59,16 @@ export const useMarkAsRead = () => {
     },
     onSuccess: (_, conversationId) => {
       // Instantly clear the unreadCount in the local cache
-      queryClient.setQueryData<Conversation[]>(["conversations"], (old) => {
-        if (!old) return old;
-        return old.map((conv) =>
-          conv._id === conversationId ? { ...conv, unreadCount: 0 } : conv
-        );
-      });
+      const updateUnread = (key: string[]) => {
+        queryClient.setQueryData<Conversation[]>(key, (old) => {
+          if (!old) return old;
+          return old.map((conv) =>
+            conv._id === conversationId ? { ...conv, unreadCount: 0 } : conv
+          );
+        });
+      };
+      updateUnread(["conversations"]);
+      updateUnread(["groups"]);
     },
   });
 };

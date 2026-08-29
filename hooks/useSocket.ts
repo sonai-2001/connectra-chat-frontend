@@ -40,29 +40,44 @@ export const useSocket = () => {
       const isActiveConversation =
         selectedConversation?._id === message.conversationId;
 
-      queryClient.setQueryData<Conversation[]>(["conversations"], (old) => {
-        if (!old) return old;
-
-        const updated = old.map((conv) => {
-          if (conv._id === message.conversationId) {
-            const newUnreadCount = isActiveConversation
-              ? 0
-              : (conv.unreadCount ?? 0) + 1;
-            return {
-              ...conv,
-              lastMessage: message,
-              unreadCount: newUnreadCount,
-              updatedAt: message.createdAt,
-            };
+      const updateCacheKey = (key: string[]) => {
+        let found = false;
+        queryClient.setQueryData<Conversation[]>(key, (old) => {
+          if (!old) return old;
+          const exists = old.some((c) => c._id === message.conversationId);
+          if (exists) {
+            found = true;
+            const updated = old.map((conv) => {
+              if (conv._id === message.conversationId) {
+                const newUnreadCount = isActiveConversation
+                  ? 0
+                  : (conv.unreadCount ?? 0) + 1;
+                return {
+                  ...conv,
+                  lastMessage: message,
+                  unreadCount: newUnreadCount,
+                  updatedAt: message.createdAt,
+                };
+              }
+              return conv;
+            });
+            return updated.sort(
+              (a, b) =>
+                new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+            );
           }
-          return conv;
+          return old;
         });
+        return found;
+      };
 
-        return updated.sort(
-          (a, b) =>
-            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-        );
-      });
+      const foundInConversations = updateCacheKey(["conversations"]);
+      const foundInGroups = updateCacheKey(["groups"]);
+
+      if (!foundInConversations && !foundInGroups) {
+        queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        queryClient.invalidateQueries({ queryKey: ["groups"] });
+      }
     };
 
     // ── 2. Read receipt — other person opened and read the conversation ────────

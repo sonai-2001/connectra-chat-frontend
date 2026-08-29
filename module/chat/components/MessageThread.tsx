@@ -2,13 +2,13 @@
 
 import { RefObject } from "react";
 import { CheckCheck } from "lucide-react";
-import type { Message } from "@/store/chatStore";
+import type { Message, Conversation } from "@/store/chatStore";
 import type { AuthUser } from "@/api/auth/schema";
 
 interface Props {
   messages: Message[];
   currentUserId: string;
-  otherParticipant: AuthUser;
+  conversation: Conversation;
   isTyping: boolean;
   messagesEndRef: RefObject<HTMLDivElement | null>;
 }
@@ -21,76 +21,90 @@ function formatTime(dateStr: string) {
 }
 
 function getInitials(name: string) {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
+}
+
+function SenderAvatar({ user }: { user: AuthUser }) {
+  return (
+    <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0">
+      {user.avatar ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={user.avatar} alt={user.name} className="w-full h-full rounded-full object-cover" />
+      ) : (
+        getInitials(user.name)
+      )}
+    </div>
+  );
 }
 
 export default function MessageThread({
   messages,
   currentUserId,
-  otherParticipant,
+  conversation,
   isTyping,
   messagesEndRef,
 }: Props) {
+  const isGroup = conversation.isGroup ?? false;
+
+  // For direct chats, the other participant for the typing bubble
+  const otherParticipant = !isGroup
+    ? conversation.participants.find((p) => p._id !== currentUserId)
+    : null;
+
+  // Display name used in the empty state
+  const chatName = isGroup
+    ? (conversation.name ?? "the group")
+    : (otherParticipant?.name ?? "them");
+
   if (messages.length === 0 && !isTyping) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
         <p className="text-sm text-muted-foreground">
-          No messages yet. Say hello to {otherParticipant.name}!
+          No messages yet. Say hello to {chatName}!
         </p>
       </div>
     );
   }
 
-  // Find the index of the LAST message sent by the current user.
-  // We only show the "Seen" tick on that last message — just like WhatsApp.
-  const lastOwnMessageIndex = messages.reduce(
-    (lastIdx, msg, idx) =>
-      msg.sender._id === currentUserId ? idx : lastIdx,
-    -1
-  );
+  // For direct chats: find the last own message index to place the Seen tick
+  const lastOwnMessageIndex = !isGroup
+    ? messages.reduce(
+        (lastIdx, msg, idx) =>
+          msg.sender._id === currentUserId ? idx : lastIdx,
+        -1
+      )
+    : -1;
 
   return (
     <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
       {messages.map((msg, idx) => {
         const isOwn = msg.sender._id === currentUserId;
         const isLastOwn = isOwn && idx === lastOwnMessageIndex;
+
+        // Seen: only on last own message in a direct chat when the other person has read it
         const isSeen =
-          isLastOwn && msg.readBy.includes(otherParticipant._id);
+          !isGroup &&
+          isLastOwn &&
+          !!otherParticipant &&
+          msg.readBy.includes(otherParticipant._id);
 
         return (
           <div
             key={msg._id}
-            className={`flex items-end gap-2 ${
-              isOwn ? "flex-row-reverse" : "flex-row"
-            }`}
+            className={`flex items-end gap-2 ${isOwn ? "flex-row-reverse" : "flex-row"}`}
           >
-            {/* Other person's avatar — only shown on their messages */}
-            {!isOwn && (
-              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-[10px] font-bold flex-shrink-0">
-                {otherParticipant.avatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={otherParticipant.avatar}
-                    alt={otherParticipant.name}
-                    className="w-full h-full rounded-full object-cover"
-                  />
-                ) : (
-                  getInitials(otherParticipant.name)
-                )}
-              </div>
-            )}
+            {/* Avatar for other people's messages */}
+            {!isOwn && <SenderAvatar user={msg.sender} />}
 
-            {/* Bubble + timestamp + read receipt */}
-            <div
-              className={`max-w-[70%] flex flex-col ${
-                isOwn ? "items-end" : "items-start"
-              }`}
-            >
+            {/* Bubble + metadata */}
+            <div className={`max-w-[70%] flex flex-col ${isOwn ? "items-end" : "items-start"}`}>
+              {/* Sender name — only shown in group chats on other people's messages */}
+              {isGroup && !isOwn && (
+                <p className="text-[10px] font-medium text-blue-400 mb-0.5 px-1">
+                  {msg.sender.name}
+                </p>
+              )}
+
               <div
                 className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
                   isOwn
@@ -101,26 +115,22 @@ export default function MessageThread({
                 {msg.text}
               </div>
 
-              {/* Timestamp + read receipt row */}
+              {/* Timestamp + read receipt */}
               <div className="flex items-center gap-1 mt-1 px-1">
                 <span className="text-[10px] text-muted-foreground">
                   {formatTime(msg.createdAt)}
                 </span>
 
-                {/* Double-tick icon — only on the last own message */}
-                {isLastOwn && (
+                {/* Double-tick: direct chats only, last own message only */}
+                {isLastOwn && !isGroup && (
                   <CheckCheck
                     className={`w-3.5 h-3.5 transition-colors duration-300 ${
                       isSeen ? "text-blue-400" : "text-white/30"
                     }`}
                   />
                 )}
-
-                {/* "Seen" label on top of the tick when read */}
                 {isSeen && (
-                  <span className="text-[10px] text-blue-400 font-medium">
-                    Seen
-                  </span>
+                  <span className="text-[10px] text-blue-400 font-medium">Seen</span>
                 )}
               </div>
             </div>
@@ -128,12 +138,10 @@ export default function MessageThread({
         );
       })}
 
-      {/* Animated typing dots */}
-      {isTyping && (
+      {/* Typing indicator */}
+      {isTyping && otherParticipant && (
         <div className="flex items-end gap-2">
-          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-[10px] font-bold">
-            {getInitials(otherParticipant.name)}
-          </div>
+          <SenderAvatar user={otherParticipant} />
           <div className="bg-white/10 rounded-2xl rounded-bl-sm px-4 py-3 flex gap-1 items-center">
             <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:0ms]" />
             <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:150ms]" />
@@ -142,7 +150,6 @@ export default function MessageThread({
         </div>
       )}
 
-      {/* Auto-scroll anchor */}
       <div ref={messagesEndRef} />
     </div>
   );

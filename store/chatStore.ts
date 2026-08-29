@@ -16,10 +16,17 @@ export interface Conversation {
   lastMessage: Message | null;
   unreadCount?: number;
   updatedAt: string;
+  // Group-specific fields
+  isGroup?: boolean;
+  name?: string;       // group display name
+  avatar?: string;     // group avatar URL
+  admin?: AuthUser;    // group creator / admin
 }
 
+type SidebarTab = "direct" | "groups";
+
 interface ChatState {
-  // Currently selected active conversation room
+  // Currently selected active conversation room (works for both direct + group)
   selectedConversation: Conversation | null;
   setSelectedConversation: (conv: Conversation | null) => void;
 
@@ -38,6 +45,10 @@ interface ChatState {
 
   // Update readBy on all messages in a conversation locally (for Seen indicator)
   markConversationAsReadLocally: (conversationId: string, readerId: string) => void;
+
+  // Sidebar tab: "direct" chats or "groups"
+  activeTab: SidebarTab;
+  setActiveTab: (tab: SidebarTab) => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -49,7 +60,10 @@ export const useChatStore = create<ChatState>((set) => ({
   setMessages: (msgs) => set({ messages: msgs }),
   appendMessage: (msg) =>
     set((state) => {
-      // Avoid duplicate messages if received via multiple events
+      // ONLY append the message if it belongs to the currently open conversation
+      if (state.selectedConversation?._id !== msg.conversationId) {
+        return state;
+      }
       const exists = state.messages.some((m) => m._id === msg._id);
       if (exists) return state;
       return { messages: [...state.messages, msg] };
@@ -64,8 +78,6 @@ export const useChatStore = create<ChatState>((set) => ({
       typingUsers: { ...state.typingUsers, [conversationId]: isTyping },
     })),
 
-  // When we receive a read_ack socket event, patch all messages in that
-  // conversation so the "Seen" label appears instantly for the sender
   markConversationAsReadLocally: (conversationId, readerId) =>
     set((state) => ({
       messages: state.messages.map((msg) =>
@@ -74,5 +86,7 @@ export const useChatStore = create<ChatState>((set) => ({
           : msg
       ),
     })),
-}));
 
+  activeTab: "direct",
+  setActiveTab: (tab) => set({ activeTab: tab }),
+}));

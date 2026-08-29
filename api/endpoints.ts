@@ -35,4 +35,14 @@ export const ENDPOINTS = {
     MESSAGES: (conversationId: string) => `/conversations/${conversationId}/messages`,
     READ: (conversationId: string) => `/conversations/${conversationId}/read`,
   },
+  GROUPS: {
+    LIST: "/groups",
+    CREATE: "/groups",
+    BY_ID: (id: string) => `/groups/${id}`,
+    UPDATE: (id: string) => `/groups/${id}`,
+    DELETE: (id: string) => `/groups/${id}`,
+    ADD_MEMBERS: (id: string) => `/groups/${id}/members`,
+    REMOVE_MEMBER: (id: string, userId: string) => `/groups/${id}/members/${userId}`,
+    LEAVE: (id: string) => `/groups/${id}/leave`,
+  },
 } as const;

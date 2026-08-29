@@ -10,7 +10,7 @@ interface Props {
   messages: Message[];
   currentUserId: string;
   conversation: Conversation;
-  isTyping: boolean;
+  typingUsers: string[];
   messagesEndRef: RefObject<HTMLDivElement | null>;
 }
 
@@ -42,7 +42,7 @@ export default function MessageThread({
   messages,
   currentUserId,
   conversation,
-  isTyping,
+  typingUsers,
   messagesEndRef,
 }: Props) {
   const [infoMessage, setInfoMessage] = useState<Message | null>(null);
@@ -59,7 +59,7 @@ export default function MessageThread({
     ? (conversation.name ?? "the group")
     : (otherParticipant?.name ?? "them");
 
-  if (messages.length === 0 && !isTyping) {
+  if (messages.length === 0 && typingUsers.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
         <p className="text-sm text-muted-foreground">
@@ -158,17 +158,29 @@ export default function MessageThread({
         );
       })}
 
-      {/* Typing indicator */}
-      {isTyping && otherParticipant && (
-        <div className="flex items-end gap-2">
-          <SenderAvatar user={otherParticipant} />
-          <div className="bg-white/10 rounded-2xl rounded-bl-sm px-4 py-3 flex gap-1 items-center">
-            <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:0ms]" />
-            <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:150ms]" />
-            <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:300ms]" />
+      {/* Typing indicators */}
+      {typingUsers.map((typingUserId) => {
+        const typingUser = conversation.participants.find(p => p._id === typingUserId);
+        if (!typingUser || typingUserId === currentUserId) return null;
+        
+        return (
+          <div key={`typing-${typingUserId}`} className="flex items-end gap-2">
+            <SenderAvatar user={typingUser} />
+            <div className="bg-white/10 rounded-2xl rounded-bl-sm px-4 py-3 flex flex-col items-start min-w-[60px]">
+              {isGroup && (
+                <p className="text-[10px] font-medium text-blue-400 mb-1 px-0.5">
+                  {typingUser.name.split(' ')[0]}
+                </p>
+              )}
+              <div className="flex gap-1 items-center h-2">
+                <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:0ms]" />
+                <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:150ms]" />
+                <span className="w-1.5 h-1.5 bg-white/50 rounded-full animate-bounce [animation-delay:300ms]" />
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })}
 
       <div ref={messagesEndRef} />
 

@@ -21,7 +21,8 @@ export const useSocket = () => {
     appendMessage,
     markConversationAsReadLocally,
     setOnlineUsers,
-    setTyping,
+    addTypingUser,
+    removeTypingUser,
     selectedConversation,
   } = useChatStore();
 
@@ -104,11 +105,13 @@ export const useSocket = () => {
     const handleOnlineUsers = (ids: string[]) => setOnlineUsers(ids);
 
     // ── 4. Typing indicators ──────────────────────────────────────────────────
-    const handleTypingStart = ({ conversationId }: { conversationId: string }) =>
-      setTyping(conversationId, true);
+    const handleTypingStart = ({ conversationId, senderId }: { conversationId: string; senderId: string }) => {
+      if (senderId) addTypingUser(conversationId, senderId);
+    };
 
-    const handleTypingStop = ({ conversationId }: { conversationId: string }) =>
-      setTyping(conversationId, false);
+    const handleTypingStop = ({ conversationId, senderId }: { conversationId: string; senderId: string }) => {
+      if (senderId) removeTypingUser(conversationId, senderId);
+    };
 
     socket.on("message:receive", handleMessage);
     socket.on("message:read_ack", handleReadAck);
@@ -128,8 +131,10 @@ export const useSocket = () => {
     appendMessage,
     markConversationAsReadLocally,
     setOnlineUsers,
-    setTyping,
+    addTypingUser,
+    removeTypingUser,
     selectedConversation?._id,
+    selectedConversation?.participants,
     queryClient,
   ]);
 };

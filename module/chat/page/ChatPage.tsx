@@ -87,24 +87,52 @@ export default function ChatPage() {
       senderId: isGroup ? undefined : otherParticipant?._id,
       isGroup: isGroup,
     });
-  }, [selectedConversation?._id, isGroup, otherParticipant?._id, user?._id]);
+  }, [selectedConversation?._id, isGroup, otherParticipant?._id, user?._id, otherParticipant, selectedConversation]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Typing & online status (direct only)
-  const isTyping = !isGroup && selectedConversation
-    ? !!typingUsers[selectedConversation._id]
-    : false;
+  // Typing & online status
+  const activeTypingUsers = selectedConversation
+    ? typingUsers[selectedConversation._id] || []
+    : [];
 
   const isOnline = !isGroup && otherParticipant
     ? onlineUserIds.includes(otherParticipant._id)
     : false;
 
+  // Clear typing timeout and emit stop when conversation changes or unmounts
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current) {
+        clearTimeout(typingTimerRef.current);
+        const socket = getSocket();
+        if (selectedConversation?._id) {
+          socket.emit("typing:stop", {
+            conversationId: selectedConversation._id,
+            isGroup: selectedConversation.isGroup,
+            receiverId: !selectedConversation.isGroup && otherParticipant ? otherParticipant._id : undefined,
+          });
+        }
+      }
+    };
+  }, [selectedConversation?._id, selectedConversation?.isGroup, otherParticipant, selectedConversation]);
+
   // Select conversation and mark as read
   const handleSelectConversation = (conv: Conversation) => {
+    // Before switching, clear typing if active
+    if (typingTimerRef.current && selectedConversation) {
+      clearTimeout(typingTimerRef.current);
+      getSocket().emit("typing:stop", {
+        conversationId: selectedConversation._id,
+        isGroup: selectedConversation.isGroup,
+        receiverId: !selectedConversation.isGroup && otherParticipant ? otherParticipant._id : undefined,
+      });
+      typingTimerRef.current = null;
+    }
+    
     setSelectedConversation(conv);
     markConversationAsRead(conv._id);
     setText("");
@@ -141,12 +169,14 @@ export default function ChatPage() {
         receiverId: otherParticipant._id,
       });
 
-      // Clear typing indicator
+      // Clear typing indicator immediately
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
       socket.emit("typing:stop", {
         conversationId: selectedConversation._id,
-        receiverId: otherParticipant._id,
+        isGroup,
+        receiverId: isGroup ? undefined : otherParticipant?._id,
       });
+      typingTimerRef.current = null;
     }
 
     setText("");
@@ -160,23 +190,44 @@ export default function ChatPage() {
     }
   };
 
-  // Typing events (direct only)
+  // Typing events
   const handleTyping = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setText(e.target.value);
-    if (isGroup || !selectedConversation || !otherParticipant) return;
-
+    const val = e.target.value;
+    setText(val);
+    if (!selectedConversation) return;
+    
     const socket = getSocket();
-    socket.emit("typing:start", {
-      conversationId: selectedConversation._id,
-      receiverId: otherParticipant._id,
-    });
 
+    // If input is cleared, stop typing immediately
+    if (!val.trim()) {
+      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+      socket.emit("typing:stop", {
+        conversationId: selectedConversation._id,
+        isGroup,
+        receiverId: isGroup ? undefined : otherParticipant?._id,
+      });
+      typingTimerRef.current = null;
+      return;
+    }
+
+    // Emit start if first keystroke
+    if (!typingTimerRef.current) {
+      socket.emit("typing:start", {
+        conversationId: selectedConversation._id,
+        isGroup,
+        receiverId: isGroup ? undefined : otherParticipant?._id,
+      });
+    }
+
+    // Reset debounce timeout
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     typingTimerRef.current = setTimeout(() => {
       socket.emit("typing:stop", {
         conversationId: selectedConversation._id,
-        receiverId: otherParticipant?._id,
+        isGroup,
+        receiverId: isGroup ? undefined : otherParticipant?._id,
       });
+      typingTimerRef.current = null;
     }, 1500);
   };
 
@@ -229,13 +280,13 @@ export default function ChatPage() {
               conversation={selectedConversation}
               currentUserId={user?._id ?? ""}
               isOnline={isOnline}
-              isTyping={isTyping}
+              typingUsers={activeTypingUsers}
             />
             <MessageThread
               messages={messages}
               currentUserId={user?._id ?? ""}
               conversation={selectedConversation}
-              isTyping={isTyping}
+              typingUsers={activeTypingUsers}
               messagesEndRef={messagesEndRef}
             />
             <ChatInputBar

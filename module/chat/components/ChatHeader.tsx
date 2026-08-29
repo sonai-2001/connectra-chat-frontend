@@ -9,7 +9,7 @@ interface Props {
   conversation: Conversation;
   currentUserId: string;
   isOnline: boolean;
-  isTyping: boolean;
+  typingUsers: string[];
 }
 
 function getInitials(name: string) {
@@ -20,7 +20,7 @@ export default function ChatHeader({
   conversation,
   currentUserId,
   isOnline,
-  isTyping,
+  typingUsers,
 }: Props) {
   const [showGroupInfo, setShowGroupInfo] = useState(false);
 
@@ -49,11 +49,26 @@ export default function ChatHeader({
             )}
           </div>
 
-          {/* Group Name + Member Count */}
+          {/* Group Name + Member Count / Typing Status */}
           <div>
             <p className="text-sm font-semibold text-white">{groupName}</p>
             <p className="text-xs text-muted-foreground">
-              {memberCount} member{memberCount !== 1 ? "s" : ""}
+              {typingUsers.length > 0 ? (
+                <span className="text-blue-400 font-medium">
+                  {(() => {
+                    const typists = typingUsers
+                      .map((id) => conversation.participants.find((p) => p._id === id)?.name)
+                      .filter(Boolean) as string[];
+                      
+                    if (typists.length === 1) return `${typists[0].split(' ')[0]} is typing...`;
+                    if (typists.length === 2) return `${typists[0].split(' ')[0]} and ${typists[1].split(' ')[0]} are typing...`;
+                    if (typists.length === 3) return `${typists[0].split(' ')[0]}, ${typists[1].split(' ')[0]} and ${typists[2].split(' ')[0]} are typing...`;
+                    return "Several people are typing...";
+                  })()}
+                </span>
+              ) : (
+                `${memberCount} member${memberCount !== 1 ? "s" : ""}`
+              )}
             </p>
           </div>
         </div>
@@ -103,7 +118,7 @@ export default function ChatHeader({
       <div>
         <p className="text-sm font-semibold text-white">{participant.name}</p>
         <p className="text-xs text-muted-foreground">
-          {isTyping ? (
+          {typingUsers.length > 0 ? (
             <span className="text-blue-400 font-medium">typing...</span>
           ) : isOnline ? (
             "Online"

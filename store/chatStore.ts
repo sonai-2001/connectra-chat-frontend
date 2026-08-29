@@ -43,9 +43,11 @@ interface ChatState {
   onlineUserIds: string[];
   setOnlineUsers: (ids: string[]) => void;
 
-  // Map of conversationId -> isTyping boolean
-  typingUsers: Record<string, boolean>;
-  setTyping: (conversationId: string, isTyping: boolean) => void;
+  // Map of conversationId -> array of user IDs typing
+  typingUsers: Record<string, string[]>;
+  addTypingUser: (conversationId: string, userId: string) => void;
+  removeTypingUser: (conversationId: string, userId: string) => void;
+  clearTypingUsers: (conversationId: string) => void;
 
   // Update readBy and readReceipts on all messages in a conversation locally (for Seen indicator and Message Info)
   markConversationAsReadLocally: (
@@ -82,9 +84,25 @@ export const useChatStore = create<ChatState>((set) => ({
   setOnlineUsers: (ids) => set({ onlineUserIds: ids }),
 
   typingUsers: {},
-  setTyping: (conversationId, isTyping) =>
+  addTypingUser: (conversationId, userId) =>
+    set((state) => {
+      const current = state.typingUsers[conversationId] || [];
+      if (current.includes(userId)) return state;
+      return {
+        typingUsers: { ...state.typingUsers, [conversationId]: [...current, userId] },
+      };
+    }),
+  removeTypingUser: (conversationId, userId) =>
+    set((state) => {
+      const current = state.typingUsers[conversationId] || [];
+      if (!current.includes(userId)) return state;
+      return {
+        typingUsers: { ...state.typingUsers, [conversationId]: current.filter((id) => id !== userId) },
+      };
+    }),
+  clearTypingUsers: (conversationId) =>
     set((state) => ({
-      typingUsers: { ...state.typingUsers, [conversationId]: isTyping },
+      typingUsers: { ...state.typingUsers, [conversationId]: [] },
     })),
 
   markConversationAsReadLocally: (conversationId, readerId, readAt, readerObj) =>

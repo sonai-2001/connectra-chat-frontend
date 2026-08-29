@@ -1,8 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { Circle, Users } from "lucide-react";
-import type { AuthUser } from "@/api/auth/schema";
 import type { Conversation } from "@/store/chatStore";
+import GroupInfoModal from "./GroupInfoModal";
 
 interface Props {
   conversation: Conversation;
@@ -21,35 +22,50 @@ export default function ChatHeader({
   isOnline,
   isTyping,
 }: Props) {
+  const [showGroupInfo, setShowGroupInfo] = useState(false);
+
   // ── Group Mode ──────────────────────────────────────────────────────────────
   if (conversation.isGroup) {
     const memberCount = conversation.participants.length;
     const groupName = conversation.name ?? "Group";
 
     return (
-      <div className="h-16 flex items-center gap-3 px-6 border-b border-white/5 flex-shrink-0 bg-zinc-950/40">
-        {/* Group Avatar */}
-        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-white flex-shrink-0 overflow-hidden">
-          {conversation.avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={conversation.avatar}
-              alt={groupName}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <Users className="w-4 h-4" />
-          )}
+      <>
+        <div 
+          onClick={() => setShowGroupInfo(true)}
+          className="h-16 flex items-center gap-3 px-6 border-b border-white/5 flex-shrink-0 bg-zinc-950/40 cursor-pointer hover:bg-white/5 transition-colors"
+        >
+          {/* Group Avatar */}
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-white flex-shrink-0 overflow-hidden">
+            {conversation.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={conversation.avatar}
+                alt={groupName}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <Users className="w-4 h-4" />
+            )}
+          </div>
+
+          {/* Group Name + Member Count */}
+          <div>
+            <p className="text-sm font-semibold text-white">{groupName}</p>
+            <p className="text-xs text-muted-foreground">
+              {memberCount} member{memberCount !== 1 ? "s" : ""}
+            </p>
+          </div>
         </div>
 
-        {/* Group Name + Member Count */}
-        <div>
-          <p className="text-sm font-semibold text-white">{groupName}</p>
-          <p className="text-xs text-muted-foreground">
-            {memberCount} member{memberCount !== 1 ? "s" : ""}
-          </p>
-        </div>
-      </div>
+        {showGroupInfo && (
+          <GroupInfoModal 
+            conversation={conversation} 
+            currentUserId={currentUserId} 
+            onClose={() => setShowGroupInfo(false)} 
+          />
+        )}
+      </>
     );
   }
 

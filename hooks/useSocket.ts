@@ -86,13 +86,18 @@ export const useSocket = () => {
     const handleReadAck = ({
       conversationId,
       readerId,
+      readAt,
     }: {
       conversationId: string;
       readerId: string;
+      readAt?: string;
     }) => {
+      // Find the reader object from participants if available
+      const readerObj = selectedConversation?.participants.find((p) => p._id === readerId);
+      
       // Update every message in this conversation in Zustand:
       // add the readerId to each message's readBy array so "Seen" appears
-      markConversationAsReadLocally(conversationId, readerId);
+      markConversationAsReadLocally(conversationId, readerId, readAt, readerObj);
     };
 
     // ── 3. Online users list ──────────────────────────────────────────────────

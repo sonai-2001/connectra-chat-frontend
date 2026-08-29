@@ -7,6 +7,10 @@ export interface Message {
   sender: AuthUser;
   text: string;
   readBy: string[];
+  readReceipts?: {
+    user: AuthUser;
+    readAt: string;
+  }[];
   createdAt: string;
 }
 
@@ -43,8 +47,13 @@ interface ChatState {
   typingUsers: Record<string, boolean>;
   setTyping: (conversationId: string, isTyping: boolean) => void;
 
-  // Update readBy on all messages in a conversation locally (for Seen indicator)
-  markConversationAsReadLocally: (conversationId: string, readerId: string) => void;
+  // Update readBy and readReceipts on all messages in a conversation locally (for Seen indicator and Message Info)
+  markConversationAsReadLocally: (
+    conversationId: string, 
+    readerId: string, 
+    readAt?: string,
+    readerObj?: AuthUser
+  ) => void;
 
   // Sidebar tab: "direct" chats or "groups"
   activeTab: SidebarTab;
@@ -78,13 +87,22 @@ export const useChatStore = create<ChatState>((set) => ({
       typingUsers: { ...state.typingUsers, [conversationId]: isTyping },
     })),
 
-  markConversationAsReadLocally: (conversationId, readerId) =>
+  markConversationAsReadLocally: (conversationId, readerId, readAt, readerObj) =>
     set((state) => ({
-      messages: state.messages.map((msg) =>
-        msg.conversationId === conversationId && !msg.readBy.includes(readerId)
-          ? { ...msg, readBy: [...msg.readBy, readerId] }
-          : msg
-      ),
+      messages: state.messages.map((msg) => {
+        if (msg.conversationId === conversationId && !msg.readBy.includes(readerId)) {
+          const newReceipts = msg.readReceipts ? [...msg.readReceipts] : [];
+          if (readerObj && readAt) {
+            newReceipts.push({ user: readerObj, readAt });
+          }
+          return { 
+            ...msg, 
+            readBy: [...msg.readBy, readerId],
+            readReceipts: newReceipts
+          };
+        }
+        return msg;
+      }),
     })),
 
   activeTab: "direct",

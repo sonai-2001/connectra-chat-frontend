@@ -74,13 +74,18 @@ export default function ChatPage() {
     }
   }, [messages, selectedConversation, user?._id, markConversationAsRead]);
 
-  // For direct chats: notify sender that we've read via socket (real-time Seen indicator)
+  // Notify server that we've read via socket (real-time Seen indicator for direct & groups)
   useEffect(() => {
-    if (!selectedConversation || isGroup || !otherParticipant || !user?._id) return;
+    if (!selectedConversation || !user?._id) return;
+    
+    // For direct chats we need the other participant, for groups we just need isGroup
+    if (!isGroup && !otherParticipant) return;
+
     const socket = getSocket();
     socket.emit("message:read", {
       conversationId: selectedConversation._id,
-      senderId: otherParticipant._id,
+      senderId: isGroup ? undefined : otherParticipant?._id,
+      isGroup: isGroup,
     });
   }, [selectedConversation?._id, isGroup, otherParticipant?._id, user?._id]);
 

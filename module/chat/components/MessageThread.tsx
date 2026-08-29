@@ -1,9 +1,10 @@
 "use client";
 
-import { RefObject } from "react";
-import { CheckCheck } from "lucide-react";
+import { RefObject, useState } from "react";
+import { CheckCheck, Info } from "lucide-react";
 import type { Message, Conversation } from "@/store/chatStore";
 import type { AuthUser } from "@/api/auth/schema";
+import MessageInfoModal from "./MessageInfoModal";
 
 interface Props {
   messages: Message[];
@@ -44,6 +45,8 @@ export default function MessageThread({
   isTyping,
   messagesEndRef,
 }: Props) {
+  const [infoMessage, setInfoMessage] = useState<Message | null>(null);
+  
   const isGroup = conversation.isGroup ?? false;
 
   // For direct chats, the other participant for the typing bubble
@@ -106,9 +109,15 @@ export default function MessageThread({
               )}
 
               <div
+                onContextMenu={(e) => {
+                  if (isGroup && isOwn) {
+                    e.preventDefault();
+                    setInfoMessage(msg);
+                  }
+                }}
                 className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
                   isOwn
-                    ? "bg-blue-600 text-white rounded-br-sm"
+                    ? "bg-blue-600 text-white rounded-br-sm cursor-context-menu"
                     : "bg-white/10 text-white/90 rounded-bl-sm"
                 }`}
               >
@@ -132,6 +141,17 @@ export default function MessageThread({
                 {isSeen && (
                   <span className="text-[10px] text-blue-400 font-medium">Seen</span>
                 )}
+                
+                {/* Info indicator for group messages */}
+                {isGroup && isOwn && (
+                  <button 
+                    onClick={() => setInfoMessage(msg)}
+                    className="ml-1 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:bg-white/10 rounded-md"
+                    title="Message Info"
+                  >
+                    <Info className="w-3 h-3 text-muted-foreground" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -151,6 +171,14 @@ export default function MessageThread({
       )}
 
       <div ref={messagesEndRef} />
+
+      {infoMessage && (
+        <MessageInfoModal 
+          message={infoMessage}
+          conversation={conversation}
+          onClose={() => setInfoMessage(null)}
+        />
+      )}
     </div>
   );
 }
